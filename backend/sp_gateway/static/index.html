@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>基于 SAML/LDAP 与区块链的增强型安全登录系统原型</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="/static/vendor/ethers.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">SAML + LDAP + EVM</div>
+      <div>
+        <h1>增强型统一身份认证原型系统</h1>
+        <p class="subtitle">西安建筑科技大学课题原型 · 链下明文目录 + 链上加盐哈希锚定 + EIP-4361 钱包二次签名</p>
+      </div>
+    </div>
+    <div class="status-pills" id="status-pills">
+      <span class="pill" id="pill-idp">IdP (8001): 检测中...</span>
+      <span class="pill" id="pill-sp">SP 网关 (8000): 检测中...</span>
+      <span class="pill" id="pill-chain">EVM 链 (8545): 检测中...</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="login-flow">7 步增强登录演示</button>
+    <button class="tab" data-tab="attack-lab">6 类攻防实验台 (TC-01~06)</button>
+    <button class="tab" data-tab="governance">链上身份治理与零 PII 审计</button>
+    <button class="tab" data-tab="benchmarks">性能基准测试报告</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: 7-STEP LOGIN -->
+    <section id="tab-login-flow" class="tab-panel active">
+      <div class="grid-2">
+        <!-- Left: Step 1-4 -->
+        <div class="card">
+          <div class="card-header">
+            <span class="step-tag">阶段一 · Step 1 ~ Step 4</span>
+            <h2>传统 LDAP 口令校验 & SAML 2.0 断言签发/验签</h2>
+          </div>
+
+          <div class="form-row">
+            <label for="login-user-select">选择演示目录账号</label>
+            <select id="login-user-select">
+              <option value="alice" data-pass="Alice@2026!">alice (学生 · 已上链锚定 · 匹配钱包 #1)</option>
+              <option value="bob" data-pass="Bob@2026!">bob (教师 · 已上链锚定 · 匹配钱包 #2)</option>
+              <option value="dave" data-pass="Dave@2026!">dave (学生 · 吊销演示账号 · 匹配钱包 #4)</option>
+              <option value="superadmin" data-pass="Admin@2026!">superadmin (未上链高权账号 · 应被拦截)</option>
+            </select>
+          </div>
+
+          <div class="grid-2-tight">
+            <div class="form-row">
+              <label for="login-uid">LDAP UID</label>
+              <input id="login-uid" type="text" value="alice" />
+            </div>
+            <div class="form-row">
+              <label for="login-password">LDAP 口令</label>
+              <input id="login-password" type="password" value="Alice@2026!" />
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button class="btn primary" id="btn-step12">1. 执行 LDAP Bind & 签发 SAML 断言</button>
+            <button class="btn secondary" id="btn-step34" disabled>2. 提交 SP /saml/acs 验签 & 生成挑战</button>
+          </div>
+
+          <div class="subcard" id="saml-box">
+            <div class="subcard-title">SAML 2.0 断言与加盐身份承诺 (H_id)</div>
+            <pre class="code-box" id="saml-output">尚未签发 SAML 断言。请点击“1. 执行 LDAP Bind & 签发 SAML 断言”。</pre>
+          </div>
+        </div>
+
+        <!-- Right: Step 5-7 -->
+        <div class="card">
+          <div class="card-header">
+            <span class="step-tag accent">阶段二 · Step 5 ~ Step 7</span>
+            <h2>非托管钱包 EIP-4361 挑战签名 & 链上二次核验</h2>
+          </div>
+
+          <div class="form-row">
+            <label for="wallet-select">选择本地签名钱包（私钥仅驻留浏览器内存签名）</label>
+            <select id="wallet-select"></select>
+          </div>
+
+          <div class="form-row inline-check">
+            <label class="checkbox-label">
+              <input type="checkbox" id="audit-on-chain" />
+              <span>启用同步链上审计写回 (<code>verifyAndAuditLogin</code>)，否则使用零 Gas 只读校验 (<code>eth_call</code>)</span>
+            </label>
+          </div>
+
+          <div class="challenge-meta" id="challenge-meta">
+            <span>Nonce 状态：<strong id="nonce-status">等待生成挑战</strong></span>
+            <span>剩余有效期：<strong id="nonce-countdown">--</strong></span>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-title">EIP-4361 (SIWE) 结构化挑战原文</div>
+            <pre class="code-box" id="siwe-output">等待 SP /saml/acs 下发 128-bit Nonce 挑战...</pre>
+          </div>
+
+          <div class="btn-group">
+            <button class="btn primary" id="btn-sign-verify" disabled>3. 浏览器本地钱包签名并提交验证</button>
+            <button class="btn warning" id="btn-metamask" disabled>使用 MetaMask 签名</button>
+            <button class="btn danger" id="btn-replay" disabled>模拟重放攻击 (TC-02)</button>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-title">最终认证结果与分阶段耗时</div>
+            <div id="verify-badge" class="verdict-banner neutral">等待二次签名核验</div>
+            <pre class="code-box" id="verify-output">等待提交签名...</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ATTACK LAB -->
+    <section id="tab-attack-lab" class="tab-panel">
+      <div class="card">
+        <div class="card-header row-between">
+          <div>
+            <span class="step-tag">安全验证矩阵 · 表 6</span>
+            <h2>6 类自动化攻防测试用例 (真实调用 IdP + SP + Hardhat 合约)</h2>
+          </div>
+          <button class="btn primary" id="btn-run-all-attacks">一键运行全部 6 项测试 (TC-01 ~ TC-06)</button>
+        </div>
+
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>测试场景</th>
+              <th>攻击/构造机理</th>
+              <th>预期拦截码</th>
+              <th>实测结果</th>
+              <th>结论</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="attack-table-body"></tbody>
+        </table>
+
+        <div class="subcard" style="margin-top: 16px;">
+          <div class="subcard-title">最近一次测试响应详情</div>
+          <pre class="code-box" id="attack-detail-output">点击上方按钮运行单项或全部安全测试...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: GOVERNANCE & PRIVACY -->
+    <section id="tab-governance" class="tab-panel">
+      <div class="card">
+        <div class="card-header row-between">
+          <div>
+            <span class="step-tag">隐私保护模型 · 链下明文 / 链上承诺</span>
+            <h2>链上身份锚定状态与即时吊销治理</h2>
+          </div>
+          <button class="btn secondary" id="btn-refresh-gov">刷新链上状态与事件</button>
+        </div>
+
+        <p class="hint">
+          链上 <code>IdentityAnchorAuth</code> 合约仅存储 32 字节加盐哈希 <code>H_id = Keccak256(DN | UID | Salt_org)</code> 与钱包映射，任何个人姓名、学工号、院系均不出内网。
+        </p>
+
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>链下 LDAP 用户 (PII 仅存内网)</th>
+              <th>链上承诺主键 (bytes32 H_id)</th>
+              <th>绑定钱包地址</th>
+              <th>状态</th>
+              <th>管理操作 (链上交易)</th>
+            </tr>
+          </thead>
+          <tbody id="gov-table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top: 16px;">
+        <div class="card-header">
+          <span class="step-tag">不可篡改账本事件</span>
+          <h2>智能合约实时事件日志 (IdentityBound / IdentityRevoked / LoginAudited)</h2>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>区块高度</th>
+              <th>事件名称</th>
+              <th>交易哈希</th>
+              <th>事件参数</th>
+            </tr>
+          </thead>
+          <tbody id="events-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: BENCHMARKS -->
+    <section id="tab-benchmarks" class="tab-panel">
+      <div class="card">
+        <div class="card-header row-between">
+          <div>
+            <span class="step-tag">定量实验评估 · 表 7 & 表 8</span>
+            <h2>单次分阶段延迟与并发压测基准结果</h2>
+          </div>
+          <button class="btn secondary" id="btn-refresh-bench">刷新最新基准数据</button>
+        </div>
+        <div id="benchmark-content">
+          <p class="hint">正在加载 <code>runtime/benchmark_results.json</code>...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

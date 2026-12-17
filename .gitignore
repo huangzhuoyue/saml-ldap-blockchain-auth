@@ -1,0 +1,43 @@
+# Python / 测试 / 虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+.venv-*/
+venv/
+*.egg-info/
+
+# Node / Hardhat 依赖与编译缓存
+node_modules/
+contracts/cache/
+contracts/artifacts/
+typechain-types/
+
+# 论文验证目录、运行时数据、密钥与日志
+verify/
+runtime/
+logs/
+*.log
+*.pid
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+
+# 论文文档与归档
+*.doc
+*.docx
+*.zip
+*.tar.gz
+*.7z
+
+# 本地工具 / IDE / OS 缓存
+.workbuddy/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
